@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/DouTube/Services/UrlPolicy.cs" Link="UrlPolicy.cs" />
+    <Compile Include="../../src/DouTube/Services/AppPaths.cs" Link="AppPaths.cs" />
+    <Compile Include="../../src/DouTube/Services/AppLog.cs" Link="AppLog.cs" />
+    <Compile Include="../../src/DouTube/Services/AppSettings.cs" Link="AppSettings.cs" />
+    <Compile Include="../../src/DouTube/Services/AdGuardPackage.cs" Link="AdGuardPackage.cs" />
+    <Compile Include="../../src/DouTube/Services/AdGuardRegistration.cs" Link="AdGuardRegistration.cs" />
+    <Compile Include="../../src/DouTube/Services/SponsorBlockService.cs" Link="SponsorBlockService.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+AdGuard Browser Extension, official Edge MV3 stable release v5.5.4
+Manifest version: 5.5.4.55
+Publisher: AdGuard Software Ltd. / AdguardTeam
+License: GNU General Public License v3.0 (see LICENSE.txt)
+
+Unmodified upstream extension payload in 5.5.4/.
+Release: https://github.com/AdguardTeam/AdguardBrowserExtension/releases/tag/v5.5.4
+Archive: https://github.com/AdguardTeam/AdguardBrowserExtension/releases/download/v5.5.4/edge-mv3.zip
+Archive SHA-256: 46ed236e65dab7fa7aac2f85bbb9b89181fff710c483501c4ae687247bde80a9
+Corresponding source: https://github.com/AdguardTeam/AdguardBrowserExtension/tree/v5.5.4
+Source archive: https://github.com/AdguardTeam/AdguardBrowserExtension/archive/refs/tags/v5.5.4.zip
+
+This host application is independent of AdGuard, Google and YouTube.
+The extension's own settings, default filters and filter updates remain managed by AdGuard.

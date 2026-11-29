@@ -1,0 +1,10 @@
+.tools/
+**/bin/
+**/obj/
+artifacts/
+src/DouTube/Extensions/AdGuard/5.5.4/
+.vs/
+*.user
+*.pfx
+*.cer
+*.msix
