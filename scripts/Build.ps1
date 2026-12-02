@@ -31,11 +31,11 @@ function Get-BuildCode([string]$RepoRoot) {
     $hasher = [System.Security.Cryptography.SHA256]::Create()
     try { $sha = $hasher.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($payload)) }
     finally { $hasher.Dispose() }
-    $value = [BitConverter]::ToUInt64($sha, 0) % 2176782336UL # 36^6
+    $value = [uint64]([BitConverter]::ToUInt64($sha, 0) % [uint64]2176782336) # 36^6
     $alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
     $chars = New-Object char[] 6
     for ($i = 5; $i -ge 0; $i--) {
-        $chars[$i] = $alphabet[[int]($value % 36UL)]
+        $chars[$i] = $alphabet[[int]($value % [uint64]36)]
         $value = [uint64][Math]::Floor($value / 36.0)
     }
     return (-join $chars)
