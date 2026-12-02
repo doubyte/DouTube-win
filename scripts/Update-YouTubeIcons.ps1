@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $assetRoot = Join-Path (Split-Path $PSScriptRoot -Parent) 'src\DouTube\Assets'
-$sourcePath = Join-Path $assetRoot 'YouTubePwa.png'
-if (!(Test-Path -LiteralPath $sourcePath)) { throw 'Download the official YouTube PWA PNG first.' }
+$sourcePath = Join-Path $assetRoot 'DouTubeRibbon.png'
+if (!(Test-Path -LiteralPath $sourcePath)) { throw 'Missing DouTubeRibbon.png source icon.' }
 $source = [System.Drawing.Bitmap]::new($sourcePath)
 function Resize-OfficialIcon([int]$Size) {
     $bitmap = [System.Drawing.Bitmap]::new($Size,$Size,[System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
