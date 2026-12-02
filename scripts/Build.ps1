@@ -1,4 +1,4 @@
-param([switch]$Run, [switch]$Folder)
+param([switch]$Run, [switch]$Folder, [int]$BuildNumber = 0)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $adGuardDir = Join-Path $projectRoot 'src\DouTube\Extensions\AdGuard\5.5.4'
@@ -16,7 +16,7 @@ $outputPath = Join-Path $projectRoot $(if ($Folder) { 'artifacts\app' } else { '
 $singleFile = if ($Folder) { 'false' } else { 'true' }
 Push-Location $projectRoot
 try {
-    & $dotnet publish '.\src\DouTube\DouTube.csproj' -c Release -p:Platform=x64 "-p:PublishSingleFile=$singleFile" -o $outputPath --nologo
+    & $dotnet publish '.\src\DouTube\DouTube.csproj' -c Release -p:Platform=x64 "-p:PublishSingleFile=$singleFile" "-p:BuildNumber=$BuildNumber" -o $outputPath --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     if ($Folder -and !(Test-Path -LiteralPath (Join-Path $outputPath 'DouTube.pri'))) {
         throw 'WinUI resource index missing from publish output.'

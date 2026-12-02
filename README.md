@@ -1,6 +1,6 @@
 # DouTube
 
-基于 **WinUI 3 + Microsoft Edge WebView2** 构建的 Windows 10/11 原生 YouTube 桌面客户端（当前版本 `0.2.0`）。
+基于 **WinUI 3 + Microsoft Edge WebView2** 构建的 Windows 10/11 原生 YouTube 桌面客户端（当前版本 `0.2.1`）。
 
 YouTube 的网页与播放器由官方网站提供，DouTube 提供原生 WinUI 3 外壳、紧凑侧栏导航、内置 AdGuard MV3 广告拦截、网页版 SponsorBlock、纯视频专注模式、实时流媒体参数状态栏（分辨率/帧率/HDR/编码/码率/标题）及深浅主题四端同步。
 
