@@ -14,9 +14,39 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
 $outputPath = Join-Path $projectRoot $(if ($Folder) { 'artifacts\app' } else { 'artifacts\portable' })
 $singleFile = if ($Folder) { 'false' } else { 'true' }
+function Get-BuildCode([string]$RepoRoot) {
+    $gitCmd = Get-Command git -ErrorAction SilentlyContinue
+    if (-not $gitCmd) {
+        $fallbackGit = 'C:\Program Files\Git\cmd\git.exe'
+        if (Test-Path -LiteralPath $fallbackGit) { $gitExe = $fallbackGit } else { return '' }
+    } else {
+        $gitExe = $gitCmd.Source
+    }
+    $count = (& $gitExe -C $RepoRoot rev-list --count HEAD 2>$null)
+    $head  = (& $gitExe -C $RepoRoot rev-parse HEAD 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $count -or -not $head) { return '' }
+    $status = (& $gitExe -C $RepoRoot status --porcelain --untracked-files=no 2>$null) -join "`n"
+    $diff   = if ($status) { (& $gitExe -C $RepoRoot diff HEAD 2>$null) -join "`n" } else { '' }
+    $payload = "$($count.Trim())|$($head.Trim())|$status|$diff"
+    $hasher = [System.Security.Cryptography.SHA256]::Create()
+    try { $sha = $hasher.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($payload)) }
+    finally { $hasher.Dispose() }
+    $value = [BitConverter]::ToUInt64($sha, 0) % 2176782336UL # 36^6
+    $alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    $chars = New-Object char[] 6
+    for ($i = 5; $i -ge 0; $i--) {
+        $chars[$i] = $alphabet[[int]($value % 36UL)]
+        $value = [uint64][Math]::Floor($value / 36.0)
+    }
+    return (-join $chars)
+}
+
+$buildCode = Get-BuildCode $projectRoot
 Push-Location $projectRoot
 try {
-    & $dotnet publish '.\src\DouTube\DouTube.csproj' -c Release -p:Platform=x64 "-p:PublishSingleFile=$singleFile" -o $outputPath --nologo
+    $publishArgs = @('publish', '.\src\DouTube\DouTube.csproj', '-c', 'Release', '-p:Platform=x64', "-p:PublishSingleFile=$singleFile", '-o', $outputPath, '--nologo')
+    if ($buildCode) { $publishArgs += "-p:BuildStamp=$buildCode" }
+    & $dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     if ($Folder -and !(Test-Path -LiteralPath (Join-Path $outputPath 'DouTube.pri'))) {
         throw 'WinUI resource index missing from publish output.'

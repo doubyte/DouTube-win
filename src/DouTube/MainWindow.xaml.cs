@@ -799,7 +799,7 @@ public sealed partial class MainWindow : Window
             .FirstOrDefault(a => a.Key == "BuildStamp")?.Value;
         return string.IsNullOrWhiteSpace(buildStamp)
             ? $"DouTube {version}"
-            : $"DouTube {version} (Build {buildStamp})";
+            : $"DouTube {version} ({buildStamp})";
     }
 
     private const string KeyboardScript = """
