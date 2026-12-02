@@ -1,4 +1,4 @@
-param([switch]$Run, [switch]$Folder, [int]$BuildNumber = 0)
+param([switch]$Run, [switch]$Folder)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $adGuardDir = Join-Path $projectRoot 'src\DouTube\Extensions\AdGuard\5.5.4'
@@ -14,9 +14,17 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
 $outputPath = Join-Path $projectRoot $(if ($Folder) { 'artifacts\app' } else { 'artifacts\portable' })
 $singleFile = if ($Folder) { 'false' } else { 'true' }
+$shortSha = ''
+$gitCmd = Get-Command git -ErrorAction SilentlyContinue
+if ($gitCmd) {
+    $shaOut = & $gitCmd.Source -C $projectRoot rev-parse --short=7 HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $shaOut) { $shortSha = $shaOut.Trim() }
+}
 Push-Location $projectRoot
 try {
-    & $dotnet publish '.\src\DouTube\DouTube.csproj' -c Release -p:Platform=x64 "-p:PublishSingleFile=$singleFile" "-p:BuildNumber=$BuildNumber" -o $outputPath --nologo
+    $publishArgs = @('publish', '.\src\DouTube\DouTube.csproj', '-c', 'Release', '-p:Platform=x64', "-p:PublishSingleFile=$singleFile", '-o', $outputPath, '--nologo')
+    if ($shortSha) { $publishArgs += "-p:SourceRevisionId=$shortSha" }
+    & $dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     if ($Folder -and !(Test-Path -LiteralPath (Join-Path $outputPath 'DouTube.pri'))) {
         throw 'WinUI resource index missing from publish output.'

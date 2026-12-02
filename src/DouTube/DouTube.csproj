@@ -19,10 +19,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>0.2.1</Version>
-    <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
-    <AssemblyVersion>$(Version).$(BuildNumber)</AssemblyVersion>
-    <FileVersion>$(Version).$(BuildNumber)</FileVersion>
-    <InformationalVersion Condition="'$(BuildNumber)' != '0'">$(Version)+build.$(BuildNumber)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
     <PublishSingleFile Condition="'$(PublishSingleFile)' == ''">true</PublishSingleFile>
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
