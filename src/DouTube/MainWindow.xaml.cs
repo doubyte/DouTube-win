@@ -682,7 +682,7 @@ public sealed partial class MainWindow : Window
         stack.Children.Add(folderButton);
         stack.Children.Add(new TextBlock
         {
-            Text = "DouTube 0.2.0 · WinUI 3\n个人原型，与 Google / YouTube 官方无关联。",
+            Text = $"{GetVersionDisplay()} · WinUI 3\n个人原型，与 Google / YouTube 官方无关联。",
             TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.5
         });
         dialog = new ContentDialog
@@ -784,6 +784,22 @@ public sealed partial class MainWindow : Window
         _adGuardWindow?.Close();
         Browser.Close();
         AppLog.Write("Application closed");
+    }
+
+    private static string GetVersionDisplay()
+    {
+        var assembly = typeof(MainWindow).Assembly;
+        var version = System.Reflection.CustomAttributeExtensions
+            .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(assembly)?
+            .InformationalVersion
+            ?? assembly.GetName().Version?.ToString(3)
+            ?? "0.0.0";
+        var buildStamp = System.Reflection.CustomAttributeExtensions
+            .GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(assembly)
+            .FirstOrDefault(a => a.Key == "BuildStamp")?.Value;
+        return string.IsNullOrWhiteSpace(buildStamp)
+            ? $"DouTube {version}"
+            : $"DouTube {version} (Build {buildStamp})";
     }
 
     private const string KeyboardScript = """
