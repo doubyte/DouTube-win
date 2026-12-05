@@ -100,6 +100,18 @@ try
     Check("Detect active SponsorBlock segment", hit?.Uuid == "seg-1");
     skipped.Add("seg-1");
     Check("Do not re-skip already skipped segment", SponsorBlockService.FindSegmentToSkip(sbSegments, 35.0, skipped) is null);
+
+    // Hard subtitle OCR tracker & settings persistence
+    settings.AutoDisableCcOnHardSub = false;
+    settings.Save(settingsPath);
+    Check("Persist auto-disable CC on hard subtitle preference", !AppSettings.Load(settingsPath).AutoDisableCcOnHardSub);
+    Check("Reject short logo or timestamp noise from subtitle candidates", HardSubtitleTracker.NormalizeSubtitleCandidate("4K 12:34") is null && HardSubtitleTracker.NormalizeSubtitleCandidate("你好") is null);
+    Check("Accept Chinese and English subtitle candidates", HardSubtitleTracker.NormalizeSubtitleCandidate("欢迎来到频道") is not null && HardSubtitleTracker.NormalizeSubtitleCandidate("Welcome back everyone") is not null);
+    var hsTracker = new HardSubtitleTracker();
+    Check("Single frame is not enough to confirm hard subtitle", !hsTracker.RecordSample("vid1", "大家好欢迎来到我的频道"));
+    Check("Static watermark repeated across frames does not confirm", !hsTracker.RecordSample("vid1", "大家好欢迎来到我的频道"));
+    Check("Changing subtitle text across frames confirms hard subtitle", hsTracker.RecordSample("vid1", "今天我们来评测一款新设备"));
+    Check("Already confirmed video does not trigger twice", !hsTracker.RecordSample("vid1", "接下来看屏幕表现"));
 }
 finally
 {

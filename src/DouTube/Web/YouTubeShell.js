@@ -12,7 +12,8 @@
         theater: initialPreferences.theater !== false,
         defaultZen: !!initialPreferences.defaultZen,
         sponsorBlock: initialPreferences.sponsorBlock !== false,
-        cleanFeed: initialPreferences.cleanFeed !== false
+        cleanFeed: initialPreferences.cleanFeed !== false,
+        autoDisableCcOnHardSub: initialPreferences.autoDisableCcOnHardSub !== false
     };
     let themePreference = initialPreferences.theme || 'Dark';
     const systemColorScheme = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -29,6 +30,117 @@
         lastSkipped: null,
         toastTimer: null
     };
+
+    const hardSubState = {
+        videoId: '',
+        samples: 0,
+        disabled: false,
+        userOverridden: false,
+        lastSampleTime: -10,
+        toastTimer: null,
+        canvas: null
+    };
+
+    function hideHardSubToast() {
+        clearTimeout(hardSubState.toastTimer);
+        document.querySelectorAll('.ytdesktop-hardsub-toast').forEach(el => el.remove());
+    }
+
+    function resetHardSubState(id = '') {
+        hardSubState.videoId = id;
+        hardSubState.samples = 0;
+        hardSubState.disabled = false;
+        hardSubState.userOverridden = false;
+        hardSubState.lastSampleTime = -10;
+        hideHardSubToast();
+    }
+
+    function isCaptionsOn() {
+        const btn = document.querySelector('#movie_player .ytp-subtitles-button');
+        return btn?.getAttribute('aria-pressed') === 'true';
+    }
+
+    function setCaptionsEnabled(enabled) {
+        const btn = document.querySelector('#movie_player .ytp-subtitles-button');
+        if (!btn) return false;
+        const currentlyOn = btn.getAttribute('aria-pressed') === 'true';
+        if (currentlyOn !== !!enabled) btn.click();
+        return true;
+    }
+
+    function showHardSubToast() {
+        hideHardSubToast();
+        const player = document.getElementById('movie_player');
+        if (!player) return;
+        const toast = document.createElement('div');
+        toast.className = 'ytdesktop-sb-toast ytdesktop-hardsub-toast';
+        const text = document.createElement('span');
+        text.textContent = '检测到硬字幕，已关闭 CC';
+        const restoreBtn = document.createElement('button');
+        restoreBtn.type = 'button';
+        restoreBtn.textContent = '恢复 CC';
+        restoreBtn.addEventListener('click', e => {
+            e.stopPropagation();
+            hardSubState.userOverridden = true;
+            setCaptionsEnabled(true);
+            hideHardSubToast();
+        });
+        toast.append(text, restoreBtn);
+        player.appendChild(toast);
+        hardSubState.toastTimer = setTimeout(hideHardSubToast, 6000);
+    }
+
+    function sampleHardSubtitleFrame() {
+        if (!preferences.autoDisableCcOnHardSub) return;
+        const id = watchId();
+        if (!id) return;
+        if (hardSubState.videoId !== id) resetHardSubState(id);
+        if (hardSubState.disabled || hardSubState.userOverridden || hardSubState.samples >= 24) return;
+        if (!isCaptionsOn()) return;
+
+        const video = document.querySelector('#movie_player video.html5-main-video');
+        if (!video || video.paused || video.ended || video.readyState < 2) return;
+        const vw = video.videoWidth || 0;
+        const vh = video.videoHeight || 0;
+        if (vw < 320 || vh < 180) return;
+        if (Math.abs(video.currentTime - hardSubState.lastSampleTime) < 2.2) return;
+
+        try {
+            const sx = Math.round(vw * 0.10);
+            const sw = Math.round(vw * 0.80);
+            const sy = Math.round(vh * 0.75);
+            const sh = Math.round(vh * 0.22);
+            const outW = Math.min(640, sw);
+            const outH = Math.max(32, Math.round(sh * (outW / sw)));
+            if (!hardSubState.canvas) hardSubState.canvas = document.createElement('canvas');
+            const canvas = hardSubState.canvas;
+            if (canvas.width !== outW || canvas.height !== outH) {
+                canvas.width = outW;
+                canvas.height = outH;
+            }
+            const ctx = canvas.getContext('2d', { willReadFrequently: false });
+            if (!ctx) return;
+            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, outW, outH);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+            const prefix = 'data:image/jpeg;base64,';
+            if (!dataUrl.startsWith(prefix)) return;
+            hardSubState.samples++;
+            hardSubState.lastSampleTime = video.currentTime;
+            window.chrome?.webview?.postMessage('hardsub:frame:' + id + ':' + dataUrl.slice(prefix.length));
+        } catch {
+            // DRM-protected or tainted video frames cannot be sampled; stop retrying for this video.
+            hardSubState.samples = 999;
+        }
+    }
+
+    function onHardSubDetected(videoId) {
+        if (!preferences.autoDisableCcOnHardSub || !videoId || videoId !== watchId()) return;
+        if (hardSubState.userOverridden || hardSubState.disabled) return;
+        hardSubState.disabled = true;
+        if (isCaptionsOn() && setCaptionsEnabled(false)) {
+            showHardSubToast();
+        }
+    }
 
     function synchronizeWebsiteTheme(force = false) {
         const app = document.querySelector('ytd-app');
@@ -570,6 +682,7 @@
             if (zenMode) setZenMode(false);
             clearSponsorBar();
             hideSponsorToast();
+            resetHardSubState();
             return;
         }
         bindVideoEvents();
@@ -580,6 +693,7 @@
             id, attempts: 0, target: '', qualityRequested: false, qualityDone: false,
             theaterDone: false, theaterClicks: 0, lastTheaterClick: 0, finished: false
         };
+        if (isNewVideo) resetHardSubState(id);
         if (isNewVideo && preferences.defaultZen) setZenMode(true);
         apply(session);
     }
@@ -593,7 +707,8 @@
             theater: value.theater,
             defaultZen: !!value.defaultZen,
             sponsorBlock: value.sponsorBlock !== false,
-            cleanFeed: value.cleanFeed !== false
+            cleanFeed: value.cleanFeed !== false,
+            autoDisableCcOnHardSub: value.autoDisableCcOnHardSub !== false
         };
         sbState.enabled = preferences.sponsorBlock;
         document.documentElement?.classList.toggle('ytdesktop-clean-feed', !!preferences.cleanFeed);
@@ -636,6 +751,7 @@
         if (event.data?.type === 'ytdesktop:playback-preferences') setPreferences(event.data);
         else if (event.data?.type === 'ytdesktop:theme') setTheme(event.data.theme);
         else if (event.data?.type === 'ytdesktop:sponsorblock') setSponsorBlockData(event.data);
+        else if (event.data?.type === 'ytdesktop:hardsub-detected') onHardSubDetected(event.data.videoId);
     });
     document.addEventListener('DOMContentLoaded', () => {
         if (zenMode) {
@@ -653,5 +769,6 @@
     document.addEventListener('resize', report, true);
     document.addEventListener('fullscreenchange', report);
     setInterval(() => { if (watchId()) report(); }, 2000);
+    setInterval(() => { sampleHardSubtitleFrame(); }, 2500);
     start();
 })();

@@ -13,6 +13,7 @@ public sealed class AppSettings
     public bool AdGuardEnabled { get; set; } = true;
     public bool SponsorBlockEnabled { get; set; } = true;
     public bool CleanFeedEnabled { get; set; } = true;
+    public bool AutoDisableCcOnHardSub { get; set; } = true;
     public string LastUrl { get; set; } = UrlPolicy.Home;
     public int Width { get; set; } = 1360;
     public int Height { get; set; } = 900;

@@ -14,7 +14,8 @@ internal static class YouTubePageStyle
             defaultZen = settings.DefaultZenMode,
             theme = settings.Theme,
             sponsorBlock = settings.SponsorBlockEnabled,
-            cleanFeed = settings.CleanFeedEnabled
+            cleanFeed = settings.CleanFeedEnabled,
+            autoDisableCcOnHardSub = settings.AutoDisableCcOnHardSub
         }), StringComparison.Ordinal);
 
     public static string CreateMessage(AppSettings settings) => JsonSerializer.Serialize(new
@@ -25,7 +26,8 @@ internal static class YouTubePageStyle
         defaultZen = settings.DefaultZenMode,
         theme = settings.Theme,
         sponsorBlock = settings.SponsorBlockEnabled,
-        cleanFeed = settings.CleanFeedEnabled
+        cleanFeed = settings.CleanFeedEnabled,
+        autoDisableCcOnHardSub = settings.AutoDisableCcOnHardSub
     });
 
     public static string CreateThemeMessage(AppSettings settings) => JsonSerializer.Serialize(new
@@ -49,6 +51,12 @@ internal static class YouTubePageStyle
                 end = s.EndTime
             })
         });
+
+    public static string CreateHardSubDetectedMessage(string videoId) => JsonSerializer.Serialize(new
+    {
+        type = "ytdesktop:hardsub-detected",
+        videoId
+    });
 
     private static string ReadScript()
     {

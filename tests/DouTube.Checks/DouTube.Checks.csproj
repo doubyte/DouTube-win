@@ -13,5 +13,6 @@
     <Compile Include="../../src/DouTube/Services/AdGuardPackage.cs" Link="AdGuardPackage.cs" />
     <Compile Include="../../src/DouTube/Services/AdGuardRegistration.cs" Link="AdGuardRegistration.cs" />
     <Compile Include="../../src/DouTube/Services/SponsorBlockService.cs" Link="SponsorBlockService.cs" />
+    <Compile Include="../../src/DouTube/Services/HardSubtitleTracker.cs" Link="HardSubtitleTracker.cs" />
   </ItemGroup>
 </Project>

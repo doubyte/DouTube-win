@@ -28,6 +28,10 @@ public sealed partial class MainWindow : Window
     private readonly SponsorBlockService _sponsorBlock = new();
     private CancellationTokenSource? _sponsorBlockCts;
     private string? _lastSponsorBlockVideoId;
+    private readonly HardSubtitleOcrService _hardSubOcr = new();
+    private readonly HardSubtitleTracker _hardSubTracker = new();
+    private CancellationTokenSource? _hardSubCts;
+    private bool _hardSubBusy;
     private AdGuardWindow? _adGuardWindow;
     private bool _extensionBootstrapping;
     private System.Diagnostics.Stopwatch? _documentNavigationTimer;
@@ -210,6 +214,11 @@ public sealed partial class MainWindow : Window
                 ZenButton.IsChecked = message[10..] == "true";
                 return;
             }
+            if (message.StartsWith("hardsub:frame:", StringComparison.Ordinal) && UrlPolicy.IsYouTubePage(args.Source))
+            {
+                _ = AnalyzeHardSubtitleFrameAsync(message[14..]);
+                return;
+            }
             switch (message)
             {
                 case "shell:search": FocusSearch(); break;
@@ -355,10 +364,49 @@ public sealed partial class MainWindow : Window
             ZenButton.IsChecked = false;
             _lastSponsorBlockVideoId = null;
             _sponsorBlockCts?.Cancel();
+            _hardSubCts?.Cancel();
+            _hardSubTracker.Reset();
             return;
         }
         if (_settings.SponsorBlockEnabled && _lastSponsorBlockVideoId != videoId)
             _ = RefreshSponsorBlockAsync(videoId);
+    }
+
+    private async Task AnalyzeHardSubtitleFrameAsync(string payload)
+    {
+        if (!_ready || _closed || !_settings.AutoDisableCcOnHardSub || !_hardSubOcr.IsAvailable || _hardSubBusy)
+            return;
+        var colon = payload.IndexOf(':');
+        if (colon <= 0 || colon >= payload.Length - 1) return;
+        var videoId = payload[..colon];
+        var base64Image = payload[(colon + 1)..];
+        if (!UrlPolicy.TryExtractVideoId(Browser.CoreWebView2.Source, out var currentId) || currentId != videoId)
+            return;
+
+        _hardSubBusy = true;
+        _hardSubCts ??= new CancellationTokenSource();
+        var ct = _hardSubCts.Token;
+        try
+        {
+            var text = await _hardSubOcr.RecognizeBase64ImageAsync(base64Image, ct);
+            if (ct.IsCancellationRequested || _closed || !_ready) return;
+            if (!UrlPolicy.TryExtractVideoId(Browser.CoreWebView2.Source, out var latestId) || latestId != videoId)
+                return;
+
+            if (_hardSubTracker.RecordSample(videoId, text))
+            {
+                AppLog.Write($"Hard subtitle detected via OCR: video={videoId}");
+                Browser.CoreWebView2.PostWebMessageAsJson(YouTubePageStyle.CreateHardSubDetectedMessage(videoId));
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("Hard subtitle analysis failed", ex);
+        }
+        finally
+        {
+            _hardSubBusy = false;
+        }
     }
 
     private async Task RefreshSponsorBlockAsync(string videoId)
@@ -629,6 +677,12 @@ public sealed partial class MainWindow : Window
         var defaultZen = new ToggleSwitch { Header = "默认进入纯视频专注模式", IsOn = _settings.DefaultZenMode };
         var sponsorBlock = new ToggleSwitch { Header = "SponsorBlock 自动跳过赞助 / 片头片尾", IsOn = _settings.SponsorBlockEnabled };
         var cleanFeed = new ToggleSwitch { Header = "清爽信息流（隐藏首页 Shorts 与推广横幅）", IsOn = _settings.CleanFeedEnabled };
+        var autoDisableCc = new ToggleSwitch
+        {
+            Header = "检测到硬字幕时自动关闭 CC 字幕",
+            IsOn = _settings.AutoDisableCcOnHardSub && _hardSubOcr.IsAvailable,
+            IsEnabled = _hardSubOcr.IsAvailable
+        };
         var adGuard = new ToggleSwitch { Header = "AdGuard 广告拦截", IsOn = _settings.AdGuardEnabled, IsEnabled = _adGuard.IsAvailable };
         var stack = new StackPanel { Spacing = 22, MinWidth = 340, MaxWidth = 430 };
         stack.Children.Add(quality);
@@ -636,6 +690,14 @@ public sealed partial class MainWindow : Window
         stack.Children.Add(defaultZen);
         stack.Children.Add(sponsorBlock);
         stack.Children.Add(cleanFeed);
+        stack.Children.Add(autoDisableCc);
+        stack.Children.Add(new TextBlock
+        {
+            Text = _hardSubOcr.IsAvailable
+                ? "播放开启 CC 字幕的视频时，使用 Windows 本地离线 OCR 检测画面底部硬字幕，确认后自动关闭 CC 避免重叠（可随时一键恢复）。"
+                : "当前系统未安装 Windows OCR 语言包，无法启用硬字幕自动检测。",
+            TextWrapping = TextWrapping.Wrap, Opacity = 0.65, FontSize = 12
+        });
         stack.Children.Add(new TextBlock
         {
             Text = "SponsorBlock 会在进度条标注赞助与片头片尾区间并自动跳过，跳过后可按 Backspace 撤销。清爽信息流不影响左侧栏的 Shorts 入口。",
@@ -708,6 +770,8 @@ public sealed partial class MainWindow : Window
                 var sponsorBlockChanged = _settings.SponsorBlockEnabled != sponsorBlock.IsOn;
                 _settings.SponsorBlockEnabled = sponsorBlock.IsOn;
                 _settings.CleanFeedEnabled = cleanFeed.IsOn;
+                _settings.AutoDisableCcOnHardSub = autoDisableCc.IsOn;
+                if (!_settings.AutoDisableCcOnHardSub) _hardSubTracker.Reset();
                 var adGuardChanged = _settings.AdGuardEnabled != adGuard.IsOn;
                 _settings.AdGuardEnabled = adGuard.IsOn;
                 ApplyTheme();
