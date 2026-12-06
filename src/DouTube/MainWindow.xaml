@@ -55,7 +55,23 @@
                         </StackPanel>
                     </ScrollViewer>
                     <StackPanel Grid.Row="1" Margin="0,8,0,0" Spacing="8">
-                        <Button Tag="https://www.youtube.com/account" Click="NavigateButton_Click" Style="{StaticResource SubtleButtonStyle}" Width="56" Height="44" ToolTipService.ToolTip="YouTube 账号 / 登录" AutomationProperties.Name="YouTube 账号"><FontIcon Glyph="&#xE77B;" FontSize="19" /></Button>
+                        <Button Style="{StaticResource SubtleButtonStyle}" Width="56" Height="44" ToolTipService.ToolTip="YouTube 账号 / 切换账号" AutomationProperties.Name="YouTube 账号">
+                            <FontIcon Glyph="&#xE77B;" FontSize="19" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="RightEdgeAlignedBottom">
+                                    <MenuFlyoutItem Text="打开账号页面" Click="AccountPage_Click">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE77B;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="切换账号…" Click="SwitchAccount_Click">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE748;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="退出登录" Click="SignOut_Click">
+                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xF3B1;" /></MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
                         <Button Click="OpenInBrowser_Click" Style="{StaticResource SubtleButtonStyle}" Width="56" Height="44" ToolTipService.ToolTip="在浏览器中打开" AutomationProperties.Name="在浏览器中打开"><FontIcon Glyph="&#xE774;" FontSize="19" /></Button>
                         <Button Click="Settings_Click" Style="{StaticResource SubtleButtonStyle}" Width="56" Height="44" ToolTipService.ToolTip="设置" AutomationProperties.Name="设置"><FontIcon Glyph="&#xE713;" FontSize="19" /></Button>
                     </StackPanel>

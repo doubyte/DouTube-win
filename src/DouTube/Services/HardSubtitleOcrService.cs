@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
@@ -9,13 +10,15 @@ namespace DouTube.Services;
 internal sealed class HardSubtitleOcrService
 {
     private const int MaxPayloadBytes = 180 * 1024;
-    private readonly Lazy<OcrEngine?> _engine = new(CreateEngine);
+    private readonly ConcurrentDictionary<string, OcrEngine?> _engines = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lazy<bool> _available = new(() => CreateEngine("auto") is not null);
 
-    public bool IsAvailable => _engine.Value is not null;
+    public bool IsAvailable => _available.Value;
 
-    public async Task<string> RecognizeBase64ImageAsync(string base64Image, CancellationToken cancellationToken)
+    public async Task<string> RecognizeBase64ImageAsync(string base64Image, string language, CancellationToken cancellationToken)
     {
-        var engine = _engine.Value;
+        var key = string.IsNullOrWhiteSpace(language) ? "auto" : language;
+        var engine = _engines.GetOrAdd(key, CreateEngine);
         if (engine is null || string.IsNullOrWhiteSpace(base64Image)) return string.Empty;
 
         byte[] bytes;
@@ -56,16 +59,24 @@ internal sealed class HardSubtitleOcrService
         }
     }
 
-    private static OcrEngine? CreateEngine()
+    private static OcrEngine? CreateEngine(string language)
     {
         try
         {
             var available = OcrEngine.AvailableRecognizerLanguages;
-            var preferred = available.FirstOrDefault(l =>
-                l.LanguageTag.StartsWith("zh-Hans", StringComparison.OrdinalIgnoreCase) ||
-                l.LanguageTag.StartsWith("zh-Hant", StringComparison.OrdinalIgnoreCase));
-            if (preferred is not null)
-                return OcrEngine.TryCreateFromLanguage(preferred);
+            Language? match = language switch
+            {
+                "zh" => FindLanguage(available, "zh-Hans", "zh-Hant", "zh"),
+                "en" => FindLanguage(available, "en-US", "en"),
+                "ja" => FindLanguage(available, "ja"),
+                "ko" => FindLanguage(available, "ko"),
+                _ => FindLanguage(available, "zh-Hans", "zh-Hant", "zh")
+            };
+            if (match is not null)
+            {
+                var created = OcrEngine.TryCreateFromLanguage(match);
+                if (created is not null) return created;
+            }
 
             var profileEngine = OcrEngine.TryCreateFromUserProfileLanguages();
             if (profileEngine is not null)
@@ -76,8 +87,19 @@ internal sealed class HardSubtitleOcrService
         }
         catch (Exception ex)
         {
-            AppLog.Write("Initializing Windows OCR engine failed", ex);
+            AppLog.Write($"Initializing Windows OCR engine failed for language={language}", ex);
             return null;
         }
+    }
+
+    private static Language? FindLanguage(IReadOnlyList<Language> available, params string[] prefixes)
+    {
+        foreach (var prefix in prefixes)
+        {
+            var found = available.FirstOrDefault(l =>
+                l.LanguageTag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+            if (found is not null) return found;
+        }
+        return null;
     }
 }

@@ -3,6 +3,9 @@ namespace DouTube.Services;
 public static class UrlPolicy
 {
     public const string Home = "https://www.youtube.com/";
+    public const string Account = "https://www.youtube.com/account";
+    public const string SwitchAccount = "https://accounts.google.com/AccountChooser?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F";
+    public const string SignIn = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F";
 
     public static bool IsYouTubePage(string? value) =>
         TryHttps(value, out var uri) && (IsDomain(uri.Host, "youtube.com") || uri.Host == "youtu.be");

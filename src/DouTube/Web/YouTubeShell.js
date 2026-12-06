@@ -108,8 +108,8 @@
         try {
             const sx = Math.round(vw * 0.10);
             const sw = Math.round(vw * 0.80);
-            const sy = Math.round(vh * 0.75);
-            const sh = Math.round(vh * 0.22);
+            const sy = Math.round(vh * 0.72);
+            const sh = Math.round(vh * 0.25);
             const outW = Math.min(640, sw);
             const outH = Math.max(32, Math.round(sh * (outW / sw)));
             if (!hardSubState.canvas) hardSubState.canvas = document.createElement('canvas');
@@ -118,9 +118,19 @@
                 canvas.width = outW;
                 canvas.height = outH;
             }
-            const ctx = canvas.getContext('2d', { willReadFrequently: false });
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
             if (!ctx) return;
             ctx.drawImage(video, sx, sy, sw, sh, 0, 0, outW, outH);
+            // Skip completely dark/blank frames (e.g. fade-to-black transitions).
+            let hasPixels = true;
+            try {
+                const probe = ctx.getImageData(0, 0, outW, outH).data;
+                hasPixels = false;
+                for (let i = 0; i < probe.length; i += 64) {
+                    if (probe[i] > 8 || probe[i + 1] > 8 || probe[i + 2] > 8) { hasPixels = true; break; }
+                }
+            } catch { hasPixels = false; }
+            if (!hasPixels) return;
             const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
             const prefix = 'data:image/jpeg;base64,';
             if (!dataUrl.startsWith(prefix)) return;

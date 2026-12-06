@@ -112,6 +112,17 @@ try
     Check("Static watermark repeated across frames does not confirm", !hsTracker.RecordSample("vid1", "大家好欢迎来到我的频道"));
     Check("Changing subtitle text across frames confirms hard subtitle", hsTracker.RecordSample("vid1", "今天我们来评测一款新设备"));
     Check("Already confirmed video does not trigger twice", !hsTracker.RecordSample("vid1", "接下来看屏幕表现"));
+
+    // Account switching URLs & OCR language filtering (synced with doutube-macos)
+    Check("Allow Google AccountChooser and ServiceLogin in-app", UrlPolicy.IsInAppPage(UrlPolicy.SwitchAccount) && UrlPolicy.IsInAppPage(UrlPolicy.SignIn));
+    settings.HardSubLanguage = "ja";
+    settings.Save(settingsPath);
+    Check("Persist hard subtitle language preference", AppSettings.Load(settingsPath).HardSubLanguage == "ja");
+    File.WriteAllText(settingsPath, """{"HardSubLanguage":"invalid-lang"}""");
+    Check("Recover invalid hard subtitle language to auto", AppSettings.Load(settingsPath).HardSubLanguage == "auto");
+    Check("Language zh filters out pure English text", HardSubtitleTracker.NormalizeSubtitleCandidate("Hello world today", "zh") is null && HardSubtitleTracker.NormalizeSubtitleCandidate("欢迎来到这里", "zh") is not null);
+    Check("Language en filters out pure Chinese text", HardSubtitleTracker.NormalizeSubtitleCandidate("欢迎来到这里", "en") is null && HardSubtitleTracker.NormalizeSubtitleCandidate("Welcome back everyone", "en") is not null);
+    Check("Language all accepts non-Latin non-CJK scripts", HardSubtitleTracker.NormalizeSubtitleCandidate("Добро пожаловать", "all") is not null);
 }
 finally
 {

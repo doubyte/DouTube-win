@@ -386,16 +386,17 @@ public sealed partial class MainWindow : Window
         _hardSubBusy = true;
         _hardSubCts ??= new CancellationTokenSource();
         var ct = _hardSubCts.Token;
+        var language = _settings.HardSubLanguage;
         try
         {
-            var text = await _hardSubOcr.RecognizeBase64ImageAsync(base64Image, ct);
+            var text = await _hardSubOcr.RecognizeBase64ImageAsync(base64Image, language, ct);
             if (ct.IsCancellationRequested || _closed || !_ready) return;
             if (!UrlPolicy.TryExtractVideoId(Browser.CoreWebView2.Source, out var latestId) || latestId != videoId)
                 return;
 
-            if (_hardSubTracker.RecordSample(videoId, text))
+            if (_hardSubTracker.RecordSample(videoId, text, language))
             {
-                AppLog.Write($"Hard subtitle detected via OCR: video={videoId}");
+                AppLog.Write($"Hard subtitle detected via OCR: video={videoId}, language={language}");
                 Browser.CoreWebView2.PostWebMessageAsJson(YouTubePageStyle.CreateHardSubDetectedMessage(videoId));
             }
         }
@@ -683,6 +684,27 @@ public sealed partial class MainWindow : Window
             IsOn = _settings.AutoDisableCcOnHardSub && _hardSubOcr.IsAvailable,
             IsEnabled = _hardSubOcr.IsAvailable
         };
+        var hardSubLanguage = new ComboBox
+        {
+            Header = "硬字幕检测语言",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsEnabled = _hardSubOcr.IsAvailable && autoDisableCc.IsOn
+        };
+        foreach (var (label, value) in new[]
+        {
+            ("自动（中 / 英 / 日 / 韩）", "auto"),
+            ("中文（简 / 繁）", "zh"),
+            ("English", "en"),
+            ("日本語", "ja"),
+            ("한국어", "ko"),
+            ("全部语言（自动识别）", "all")
+        })
+        {
+            var item = new ComboBoxItem { Content = label, Tag = value };
+            hardSubLanguage.Items.Add(item);
+            if (value == _settings.HardSubLanguage) hardSubLanguage.SelectedItem = item;
+        }
+        autoDisableCc.Toggled += (_, _) => hardSubLanguage.IsEnabled = _hardSubOcr.IsAvailable && autoDisableCc.IsOn;
         var adGuard = new ToggleSwitch { Header = "AdGuard 广告拦截", IsOn = _settings.AdGuardEnabled, IsEnabled = _adGuard.IsAvailable };
         var stack = new StackPanel { Spacing = 22, MinWidth = 340, MaxWidth = 430 };
         stack.Children.Add(quality);
@@ -691,6 +713,7 @@ public sealed partial class MainWindow : Window
         stack.Children.Add(sponsorBlock);
         stack.Children.Add(cleanFeed);
         stack.Children.Add(autoDisableCc);
+        stack.Children.Add(hardSubLanguage);
         stack.Children.Add(new TextBlock
         {
             Text = _hardSubOcr.IsAvailable
@@ -724,9 +747,23 @@ public sealed partial class MainWindow : Window
         ContentDialog? dialog = null;
         var openMembership = false;
         var openAdGuard = false;
+        var openAccount = false;
+        var switchAccount = false;
+        var signOut = false;
         var adGuardButton = new Button { Content = "打开 AdGuard 设置", IsEnabled = _adGuard.IsEnabled };
         adGuardButton.Click += (_, _) => { openAdGuard = true; dialog?.Hide(); };
         stack.Children.Add(adGuardButton);
+        var accountRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var accountPageBtn = new Button { Content = "打开账号页面" };
+        accountPageBtn.Click += (_, _) => { openAccount = true; dialog?.Hide(); };
+        var switchAccountBtn = new Button { Content = "切换账号" };
+        switchAccountBtn.Click += (_, _) => { switchAccount = true; dialog?.Hide(); };
+        var signOutBtn = new Button { Content = "退出登录" };
+        signOutBtn.Click += (_, _) => { signOut = true; dialog?.Hide(); };
+        accountRow.Children.Add(accountPageBtn);
+        accountRow.Children.Add(switchAccountBtn);
+        accountRow.Children.Add(signOutBtn);
+        stack.Children.Add(accountRow);
         stack.Children.Add(new TextBlock
         {
             Text = "本应用使用独立的登录配置。浏览器的 Premium 会员登录状态不会自动同步；YouTube 广告的拦截效果也会随网站和过滤规则更新而变化。",
@@ -770,8 +807,11 @@ public sealed partial class MainWindow : Window
                 var sponsorBlockChanged = _settings.SponsorBlockEnabled != sponsorBlock.IsOn;
                 _settings.SponsorBlockEnabled = sponsorBlock.IsOn;
                 _settings.CleanFeedEnabled = cleanFeed.IsOn;
+                var hardSubLang = (string)((ComboBoxItem)hardSubLanguage.SelectedItem).Tag;
+                var hardSubChanged = _settings.AutoDisableCcOnHardSub != autoDisableCc.IsOn || _settings.HardSubLanguage != hardSubLang;
                 _settings.AutoDisableCcOnHardSub = autoDisableCc.IsOn;
-                if (!_settings.AutoDisableCcOnHardSub) _hardSubTracker.Reset();
+                _settings.HardSubLanguage = hardSubLang;
+                if (hardSubChanged) _hardSubTracker.Reset();
                 var adGuardChanged = _settings.AdGuardEnabled != adGuard.IsOn;
                 _settings.AdGuardEnabled = adGuard.IsOn;
                 ApplyTheme();
@@ -802,6 +842,8 @@ public sealed partial class MainWindow : Window
                     }
                 }
             }
+            else if (openAccount) Navigate(UrlPolicy.Account);
+            else if (switchAccount) SwitchAccount();
             else if (openMembership) Navigate("https://www.youtube.com/paid_memberships");
             else if (openAdGuard && _environment is not null && _adGuard.OptionsUrl is not null)
             {
@@ -814,6 +856,63 @@ public sealed partial class MainWindow : Window
             }
         }
         finally { _dialogOpen = false; }
+        if (signOut) await ConfirmAndSignOutAsync();
+    }
+
+    private void AccountPage_Click(object sender, RoutedEventArgs e) => Navigate(UrlPolicy.Account);
+
+    private void SwitchAccount_Click(object sender, RoutedEventArgs e) => SwitchAccount();
+
+    private async void SignOut_Click(object sender, RoutedEventArgs e) => await ConfirmAndSignOutAsync();
+
+    private void SwitchAccount() => Navigate(UrlPolicy.SwitchAccount);
+
+    private async Task ConfirmAndSignOutAsync()
+    {
+        if (!_ready || _closed || _dialogOpen || Root.XamlRoot is null) return;
+        _dialogOpen = true;
+        var confirmed = false;
+        try
+        {
+            var confirm = new ContentDialog
+            {
+                XamlRoot = Root.XamlRoot,
+                RequestedTheme = Root.RequestedTheme,
+                Title = "退出登录",
+                Content = "确定要退出当前 YouTube 账号吗？\n将清除应用内的 YouTube 与 Google 登录会话，不会影响 AdGuard 配置或本地偏好设置。",
+                PrimaryButtonText = "退出登录",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Close
+            };
+            confirmed = await confirm.ShowAsync() == ContentDialogResult.Primary;
+        }
+        finally { _dialogOpen = false; }
+
+        if (!confirmed || !_ready || _closed) return;
+        try
+        {
+            var cookieManager = Browser.CoreWebView2.CookieManager;
+            var cookies = await cookieManager.GetCookiesAsync(null);
+            foreach (var cookie in cookies)
+            {
+                var domain = cookie.Domain.ToLowerInvariant();
+                if (domain.Contains("youtube", StringComparison.Ordinal) ||
+                    domain.Contains("google", StringComparison.Ordinal) ||
+                    domain.Contains("youtu.be", StringComparison.Ordinal) ||
+                    domain.Contains("gstatic", StringComparison.Ordinal))
+                {
+                    cookieManager.DeleteCookie(cookie);
+                }
+            }
+            AppLog.Write("Signed out of YouTube account");
+            Navigate(UrlPolicy.Home);
+            ShowNotice("已退出登录", "已清除应用内的 YouTube / Google 登录会话。");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("Signing out failed", ex);
+            ShowNotice("退出登录失败", "请重试，或在应用数据目录中清理 WebView2 会话。");
+        }
     }
 
     private void AddAccelerator(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
