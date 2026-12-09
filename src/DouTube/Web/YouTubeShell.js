@@ -31,6 +31,17 @@
         toastTimer: null
     };
 
+    const autoDisabledCcKey = 'ytdesktop:autoDisabledCc';
+    function getAutoDisabledCc() {
+        try { return localStorage.getItem(autoDisabledCcKey) === '1'; } catch { return false; }
+    }
+    function setAutoDisabledCc(value) {
+        try {
+            if (value) localStorage.setItem(autoDisabledCcKey, '1');
+            else localStorage.removeItem(autoDisabledCcKey);
+        } catch { }
+    }
+
     const hardSubState = {
         videoId: '',
         samples: 0,
@@ -38,6 +49,7 @@
         userOverridden: false,
         lastSampleTime: -10,
         toastTimer: null,
+        restoreTimer: null,
         canvas: null
     };
 
@@ -47,6 +59,7 @@
     }
 
     function resetHardSubState(id = '') {
+        clearTimeout(hardSubState.restoreTimer);
         hardSubState.videoId = id;
         hardSubState.samples = 0;
         hardSubState.disabled = false;
@@ -55,17 +68,45 @@
         hideHardSubToast();
     }
 
-    function isCaptionsOn() {
+    function getCaptionsButton() {
         const btn = document.querySelector('#movie_player .ytp-subtitles-button');
+        if (!btn || btn.disabled) return null;
+        const style = window.getComputedStyle?.(btn);
+        if (style && (style.display === 'none' || style.visibility === 'hidden')) return null;
+        return btn;
+    }
+
+    function isCaptionsOn() {
+        const btn = getCaptionsButton();
         return btn?.getAttribute('aria-pressed') === 'true';
     }
 
     function setCaptionsEnabled(enabled) {
-        const btn = document.querySelector('#movie_player .ytp-subtitles-button');
+        const btn = getCaptionsButton();
         if (!btn) return false;
         const currentlyOn = btn.getAttribute('aria-pressed') === 'true';
         if (currentlyOn !== !!enabled) btn.click();
-        return true;
+        return btn.getAttribute('aria-pressed') === (enabled ? 'true' : 'false');
+    }
+
+    function scheduleAutoRestoreCc(id, attempt = 0) {
+        clearTimeout(hardSubState.restoreTimer);
+        if (!preferences.autoDisableCcOnHardSub || !getAutoDisabledCc()) return;
+        if (!id || watchId() !== id || hardSubState.userOverridden || hardSubState.disabled) return;
+        const btn = getCaptionsButton();
+        if (btn) {
+            if (btn.getAttribute('aria-pressed') === 'true') {
+                setAutoDisabledCc(false);
+                return;
+            }
+            if (setCaptionsEnabled(true)) {
+                setAutoDisabledCc(false);
+                return;
+            }
+        }
+        if (attempt < 10) {
+            hardSubState.restoreTimer = setTimeout(() => scheduleAutoRestoreCc(id, attempt + 1), 500);
+        }
     }
 
     function showHardSubToast() {
@@ -82,6 +123,7 @@
         restoreBtn.addEventListener('click', e => {
             e.stopPropagation();
             hardSubState.userOverridden = true;
+            setAutoDisabledCc(false);
             setCaptionsEnabled(true);
             hideHardSubToast();
         });
@@ -148,6 +190,7 @@
         if (hardSubState.userOverridden || hardSubState.disabled) return;
         hardSubState.disabled = true;
         if (isCaptionsOn() && setCaptionsEnabled(false)) {
+            setAutoDisabledCc(true);
             showHardSubToast();
         }
     }
@@ -703,7 +746,12 @@
             id, attempts: 0, target: '', qualityRequested: false, qualityDone: false,
             theaterDone: false, theaterClicks: 0, lastTheaterClick: 0, finished: false
         };
-        if (isNewVideo) resetHardSubState(id);
+        if (isNewVideo) {
+            resetHardSubState(id);
+            if (preferences.autoDisableCcOnHardSub && getAutoDisabledCc()) {
+                scheduleAutoRestoreCc(id);
+            }
+        }
         if (isNewVideo && preferences.defaultZen) setZenMode(true);
         apply(session);
     }
@@ -721,6 +769,7 @@
             autoDisableCcOnHardSub: value.autoDisableCcOnHardSub !== false
         };
         sbState.enabled = preferences.sponsorBlock;
+        if (!preferences.autoDisableCcOnHardSub) setAutoDisabledCc(false);
         document.documentElement?.classList.toggle('ytdesktop-clean-feed', !!preferences.cleanFeed);
         renderSponsorBar();
         if (!sbState.enabled) hideSponsorToast();
@@ -741,10 +790,23 @@
         } catch { return { available: false }; }
     }
 
+    document.addEventListener('click', event => {
+        if (!event.isTrusted) return;
+        const btn = event.target?.closest?.('#movie_player .ytp-subtitles-button');
+        if (!btn) return;
+        // User manually toggled CC: stop auto-restoring and stop fighting them on this video.
+        setAutoDisabledCc(false);
+        if (hardSubState.disabled) hardSubState.userOverridden = true;
+    }, true);
+
     window.addEventListener('keydown', event => {
         if (!event.isTrusted) return;
         const target = event.target;
         const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        if (!typing && !event.ctrlKey && !event.altKey && !event.metaKey && event.key?.toLowerCase() === 'c' && watchId()) {
+            setAutoDisabledCc(false);
+            if (hardSubState.disabled) hardSubState.userOverridden = true;
+        }
         if (event.key === 'Escape' && zenMode && !document.fullscreenElement) {
             event.preventDefault();
             event.stopImmediatePropagation();
