@@ -365,6 +365,8 @@ public sealed partial class MainWindow : Window
             _lastSponsorBlockVideoId = null;
             _sponsorBlockCts?.Cancel();
             _hardSubCts?.Cancel();
+            _hardSubCts?.Dispose();
+            _hardSubCts = null;
             _hardSubTracker.Reset();
             return;
         }
@@ -384,7 +386,11 @@ public sealed partial class MainWindow : Window
             return;
 
         _hardSubBusy = true;
-        _hardSubCts ??= new CancellationTokenSource();
+        if (_hardSubCts is null || _hardSubCts.IsCancellationRequested)
+        {
+            _hardSubCts?.Dispose();
+            _hardSubCts = new CancellationTokenSource();
+        }
         var ct = _hardSubCts.Token;
         var language = _settings.HardSubLanguage;
         try

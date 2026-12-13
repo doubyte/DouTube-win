@@ -137,7 +137,7 @@
         const id = watchId();
         if (!id) return;
         if (hardSubState.videoId !== id) resetHardSubState(id);
-        if (hardSubState.disabled || hardSubState.userOverridden || hardSubState.samples >= 24) return;
+        if (hardSubState.disabled || hardSubState.userOverridden || hardSubState.samples >= 48) return;
         if (!isCaptionsOn()) return;
 
         const video = document.querySelector('#movie_player video.html5-main-video');
