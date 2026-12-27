@@ -104,7 +104,7 @@
                 return;
             }
         }
-        if (attempt < 10) {
+        if (attempt < 30) {
             hardSubState.restoreTimer = setTimeout(() => scheduleAutoRestoreCc(id, attempt + 1), 500);
         }
     }
@@ -740,7 +740,14 @@
         }
         bindVideoEvents();
         const isNewVideo = session?.id !== id;
-        if (!force && !isNewVideo) { report(); renderSponsorBar(); return; }
+        if (!force && !isNewVideo) {
+            report();
+            renderSponsorBar();
+            if (preferences.autoDisableCcOnHardSub && getAutoDisabledCc() && !hardSubState.userOverridden && !hardSubState.disabled) {
+                scheduleAutoRestoreCc(id);
+            }
+            return;
+        }
         clearTimeout(retryTimer);
         session = {
             id, attempts: 0, target: '', qualityRequested: false, qualityDone: false,
